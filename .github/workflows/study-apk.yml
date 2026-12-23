@@ -1,0 +1,132 @@
+name: Study APK
+on:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.9"
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/com/classchain/study
+          cat > settings.gradle <<'X'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          X
+          cat > app/build.gradle <<'X'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+            namespace 'com.classchain.study'
+            compileSdk 35
+            defaultConfig {
+              applicationId 'com.classchain.study'
+              minSdk 24
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
+            }
+          }
+          X
+          cat > app/src/main/AndroidManifest.xml <<'X'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="My Study" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          X
+          cat > app/src/main/java/com/classchain/study/MainActivity.java <<'X'
+          package com.classchain.study;
+          import android.app.Activity;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.*;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+            private static final String[] ALLOWED = {"hsccrackers.com", "bondipathshala.education",
+              "bondipathshala.com.bd", "bondipathshalaschool.com.bd"};
+            private WebView web;
+            private LinearLayout page;
+            private FrameLayout root;
+            private View full;
+            private WebChromeClient.CustomViewCallback done;
+
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              root = new FrameLayout(this);
+              page = new LinearLayout(this);
+              page.setOrientation(LinearLayout.VERTICAL);
+              LinearLayout bar = new LinearLayout(this);
+              web = new WebView(this);
+              addButton(bar, "HSC Crackers", "https://hsccrackers.com/");
+              addButton(bar, "Bondi Pathshala", "https://www.bondipathshala.education/bn");
+              page.addView(bar);
+              page.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+              root.addView(page);
+              setContentView(root);
+              web.getSettings().setJavaScriptEnabled(true);
+              web.getSettings().setDomStorageEnabled(true);
+              web.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                  Uri u = r.getUrl();
+                  if (!"https".equals(u.getScheme())) return true;
+                  if (!r.isForMainFrame() || allowed(u.getHost())) return false;
+                  Toast.makeText(MainActivity.this, "Blocked: " + u.getHost(), Toast.LENGTH_SHORT).show();
+                  return true;
+                }
+              });
+              web.setWebChromeClient(new WebChromeClient() {
+                @Override public void onShowCustomView(View v, CustomViewCallback c) {
+                  full = v; done = c;
+                  page.setVisibility(View.GONE);
+                  root.addView(v);
+                }
+                @Override public void onHideCustomView() { exitFull(); }
+              });
+              web.loadUrl("https://hsccrackers.com/");
+            }
+            private void addButton(LinearLayout bar, String name, final String url) {
+              Button btn = new Button(this);
+              btn.setText(name);
+              btn.setOnClickListener(v -> web.loadUrl(url));
+              bar.addView(btn, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            private boolean allowed(String host) {
+              for (String a : ALLOWED)
+                if (host.equals(a) || host.endsWith("." + a)) return true;
+              return false;
+            }
+            private void exitFull() {
+              if (full == null) return;
+              root.removeView(full);
+              full = null;
+              page.setVisibility(View.VISIBLE);
+              done.onCustomViewHidden();
+            }
+            @Override public void onBackPressed() {
+              if (full != null) exitFull();
+              else if (web.canGoBack()) web.goBack();
+              else super.onBackPressed();
+            }
+          }
+          X
+      - run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v6
+        with:
+          name: study-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
